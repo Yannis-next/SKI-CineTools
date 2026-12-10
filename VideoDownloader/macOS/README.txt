@@ -1,0 +1,2 @@
+SKI CineTools – Video Downloader v1.4 macOS Beta
+Απαιτεί Homebrew (https://brew.sh). Αποσυμπίεσε, άνοιξε Terminal στον φάκελο και εκτέλεσε bash Install.command. Η εγκατάσταση ζητά έγκριση για Python, Tk και FFmpeg. Μετά εκκίνησε το SKI Video Downloader.command από τον προσωπικό φάκελο Applications. Δεν είναι υπογεγραμμένη εφαρμογή .app. Δεν έχει δοκιμαστεί σε Mac. Χρήση μόνο για περιεχόμενο που δικαιούσαι να αποθηκεύσεις.
