@@ -40,7 +40,7 @@
 
 Η εφαρμογή έχει δοκιμαστεί επιτυχώς σε Linux Mint.
 
-### 🍎 macOS – Beta
+### 🍏 macOS – Beta
 
 [Λήψη για macOS](docs/downloads/SKI-CineTools-VideoDownloader-v1.4-macOS-Beta.zip)
 
