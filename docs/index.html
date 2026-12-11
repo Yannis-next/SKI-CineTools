@@ -1,1 +1,298 @@
-<!doctype html><html lang="el"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SKI CineTools</title><style>body{background:#151923;color:#f2f4f8;font:18px system-ui;margin:0}main{max-width:850px;margin:auto;padding:64px 24px}h1{font-size:clamp(36px,7vw,64px);margin:0}p{line-height:1.6;color:#c5ccda}.links{display:flex;flex-wrap:wrap;gap:12px}a{flex:1;min-width:160px;background:#293344;color:white;padding:22px;border-radius:12px;text-decoration:none}a:hover{background:#37465e}small{display:block;color:#c5ccda;margin-top:8px}footer{margin-top:48px;color:#aab4c6;font-size:14px}</style><main><h1>🎬 SKI CineTools</h1><p>Ψηφιακά εργαλεία για φοιτητές κινηματογράφου</p><h2>Video Downloader v1.4</h2><p>Λήψη βίντεο και ήχου, υπότιτλοι και επιλογή ποιότητας. Ελληνικό περιβάλλον.</p><div class="links"><a href="downloads/SKI-CineTools-VideoDownloader-v1.4-Windows.zip">Windows<small>v1.4</small></a><a href="downloads/SKI-CineTools-VideoDownloader-v1.4-Linux.zip">Linux<small>v1.4 · δοκιμασμένο σε Mint</small></a><a href="downloads/SKI-CineTools-VideoDownloader-v1.4-macOS-Beta.zip">macOS<small>v1.4 Beta · αδοκίμαστο</small></a></div><footer>Ανεξάρτητη φοιτητική πρωτοβουλία — όχι επίσημη υπηρεσία του ΕΑΠ. Χρήση μόνο με δικαίωμα αποθήκευσης. Δεν παρακάμπτει DRM.</footer></main></html>
+
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKI CineTools – Κινηματογραφικά εργαλεία</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    background: #151923;
+    color: #f2f4f8;
+    font: 17px system-ui, sans-serif;
+    margin: 0;
+}
+
+main {
+    max-width: 950px;
+    margin: auto;
+    padding: 48px 24px;
+}
+
+header {
+    text-align: center;
+    margin-bottom: 42px;
+}
+
+h1 {
+    font-size: clamp(36px, 7vw, 64px);
+    margin: 0;
+}
+
+h2 {
+    margin-top: 32px;
+}
+
+p, li {
+    line-height: 1.7;
+    color: #c5ccda;
+}
+
+.tagline {
+    font-size: 19px;
+}
+
+.version {
+    display: inline-block;
+    background: #293344;
+    color: #a7d8b8;
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 14px;
+}
+
+.features {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+    margin: 24px 0;
+}
+
+.panel {
+    background: #202735;
+    border: 1px solid #354052;
+    border-radius: 12px;
+    padding: 20px;
+}
+
+.panel h3 {
+    margin-top: 0;
+}
+
+.panel ul {
+    padding-left: 20px;
+    margin-bottom: 0;
+}
+
+.links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+}
+
+.download {
+    background: #293344;
+    color: white;
+    padding: 24px 16px;
+    border-radius: 12px;
+    text-decoration: none;
+    text-align: center;
+    border: 1px solid #43516a;
+    transition: background .2s, transform .2s;
+}
+
+.download:hover {
+    background: #37465e;
+    transform: translateY(-3px);
+}
+
+.os {
+    display: block;
+    font-size: 36px;
+    margin-bottom: 10px;
+}
+
+.download strong {
+    font-size: 19px;
+}
+
+small {
+    display: block;
+    color: #c5ccda;
+    margin-top: 8px;
+}
+
+.instructions {
+    font-size: 15px;
+}
+
+code {
+    background: #10141c;
+    padding: 3px 7px;
+    border-radius: 5px;
+    color: #dce5f2;
+    overflow-wrap: anywhere;
+}
+
+a {
+    color: #a8c9ff;
+}
+
+footer {
+    margin-top: 48px;
+    border-top: 1px solid #354052;
+    padding-top: 22px;
+    color: #aab4c6;
+    font-size: 14px;
+    text-align: center;
+}
+
+footer p {
+    font-size: 13px;
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<header>
+    <h1>🎬 SKI CineTools</h1>
+    <p class="tagline">
+        Δωρεάν κινηματογραφικά εργαλεία<br>
+        για φοιτητές και δημιουργούς
+    </p>
+    <span class="version">Video Downloader v1.5.4</span>
+</header>
+
+<h2>🎞️ Video Downloader &amp; Subtitle Tools</h2>
+
+<p>
+    Αυτόνομη εφαρμογή λήψης βίντεο, ήχου και
+    διαχείρισης υποτίτλων, με ελληνικό γραφικό
+    περιβάλλον για Windows, Linux και macOS.
+</p>
+
+<div class="features">
+
+    <section class="panel">
+        <h3>📥 Βίντεο και ήχος</h3>
+        <ul>
+            <li>Λήψη από υποστηριζόμενες πλατφόρμες</li>
+            <li>Ανάλυση URL και επιλογή ποιότητας</li>
+            <li>Αποθήκευση σε MP4 ή MP3</li>
+            <li>Επιλογή ονόματος αρχείου</li>
+            <li>Αυτόματη εγκατάσταση προαπαιτούμενων</li>
+            <li>Ενημέρωση του yt-dlp</li>
+            <li>Χωρίς ανάγκη διακομιστή</li>
+        </ul>
+    </section>
+
+    <section class="panel">
+        <h3>💬 Εργαλεία υποτίτλων</h3>
+        <ul>
+            <li>Ανίχνευση διαθέσιμων υποτίτλων</li>
+            <li>Αναζήτηση σε πέντε διαδικτυακές πηγές</li>
+            <li>Προσθήκη προσωπικών πηγών</li>
+            <li>Αποθήκευση σε SRT</li>
+            <li>Εισαγωγή τοπικών υποτίτλων</li>
+            <li>Μετατροπή σε UTF-8</li>
+            <li>Μαζική χρονική μετατόπιση</li>
+            <li>Αναζήτηση χωρίς API keys</li>
+        </ul>
+    </section>
+
+</div>
+
+<h2>💾 Λήψη εφαρμογής</h2>
+
+<div class="links">
+
+    <a class="download"
+       href="downloads/SKI-CineTools-VideoDownloader-v1.5.4-Windows.zip">
+        <span class="os">🪟</span>
+        <strong>Windows 10/11</strong>
+        <small>Έκδοση 1.5.4</small>
+        <small>Λήψη ZIP ↓</small>
+    </a>
+
+    <a class="download"
+       href="downloads/SKI-CineTools-VideoDownloader-v1.5.4-Linux.zip">
+        <span class="os">🐧</span>
+        <strong>Linux</strong>
+        <small>Έκδοση 1.5.4</small>
+        <small>Δοκιμασμένο σε Linux Mint</small>
+        <small>Λήψη ZIP ↓</small>
+    </a>
+
+    <a class="download"
+       href="downloads/SKI-CineTools-VideoDownloader-v1.5.4-macOS-Beta.zip">
+        <span class="os">🍏</span>
+        <strong>macOS</strong>
+        <small>Έκδοση 1.5.4 – Beta</small>
+        <small>Δεν έχει δοκιμαστεί σε Mac</small>
+        <small>Λήψη ZIP ↓</small>
+    </a>
+
+</div>
+
+<h2>⚙️ Οδηγίες εγκατάστασης</h2>
+
+<div class="panel instructions">
+
+    <p><strong>🪟 Windows</strong><br>
+    Αποσυμπιέστε το ZIP και εκτελέστε το
+    <code>SKIVideoDownloader.cmd</code>.</p>
+
+    <p><strong>🐧 Linux Mint / Ubuntu / Debian</strong><br>
+    Αποσυμπιέστε το ZIP, ανοίξτε τερματικό
+    στον φάκελο και εκτελέστε:
+    <code>bash install.sh</code>.</p>
+
+    <p><strong>🍏 macOS – Beta</strong><br>
+    Απαιτείται Homebrew. Αποσυμπιέστε το ZIP
+    και εκτελέστε:
+    <code>bash Install.command</code>.</p>
+
+    <p><strong>🔄 Αναβάθμιση</strong><br>
+    Κλείστε την προηγούμενη έκδοση και
+    εκτελέστε τον εγκαταστάτη της νέας.</p>
+
+</div>
+
+<h2>🛠️ Ανάπτυξη και συμμετοχή</h2>
+
+<p>
+    Παρατηρήσεις, προτάσεις βελτίωσης και
+    αναφορές προβλημάτων είναι ευπρόσδεκτες.
+</p>
+
+<p>
+    <a href="https://github.com/Yannis-next/SKI-CineTools">
+        Αποθετήριο GitHub
+    </a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/Yannis-next/SKI-CineTools/issues">
+        Αναφορά προβλήματος
+    </a>
+</p>
+
+<footer>
+
+    <strong>🎬 SKI CineTools – Από φοιτητές, για φοιτητές.</strong>
+
+    <p>
+        Ανεξάρτητη φοιτητική πρωτοβουλία στο πλαίσιο
+        των Σπουδών Κινηματογραφικής Γραφής,
+        Πρακτικής και Έρευνας (ΣΚΙ).
+        Δεν αποτελεί επίσημη υπηρεσία του ΕΑΠ.
+    </p>
+
+    <p>
+        Χρήση μόνο για περιεχόμενο για το οποίο
+        ο χρήστης διαθέτει τα απαραίτητα δικαιώματα.
+        Δεν παρακάμπτει DRM.
+        Τα εργαλεία τρίτων διέπονται από τις
+        αντίστοιχες άδειες χρήσης τους.
+    </p>
+
+</footer>
+
+</main>
+</body>
+</html>
