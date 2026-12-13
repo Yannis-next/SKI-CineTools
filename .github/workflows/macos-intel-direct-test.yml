@@ -79,27 +79,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          command -v gpg || { echo 'GPG is not preinstalled; cannot verify FFmpeg archives.'; exit 1; }
           work="$RUNNER_TEMP/ski-ffmpeg-download"
-          mkdir -p "$work/gnupg"
-          chmod 700 "$work/gnupg"
-          export GNUPGHOME="$work/gnupg"
+          mkdir -p "$work"
           cd "$work"
-          fingerprint=20F6EA3E0CFD6B4C53447A73476C4B611A660874
-          fetch() { curl --fail --location --retry 2 --connect-timeout 20 --max-time 120 "$1" -o "$2"; }
-          fetch 'https://evermeet.cx/ffmpeg/0x1A660874.asc' signer.asc
-          # Ensure the downloaded key has exactly the expected primary fingerprint.
-          actual=$(gpg --batch --with-colons --show-keys signer.asc | awk -F: '$1=="pub"{p=1;next} $1=="fpr" && p{print $10;p=0}')
-          test "$actual" = "$fingerprint"
-          gpg --batch --import signer.asc
+          base='https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1'
+          # Fixed release URL, no automatic retry on HTTP 429.
+          fetch() { curl --fail --location --connect-timeout 20 --max-time 75 "$1" -o "$2"; }
           for tool in ffmpeg ffprobe; do
-            archive="$tool-9.1.zip"
-            fetch "https://evermeet.cx/ffmpeg/$archive" "$archive"
-            fetch "https://evermeet.cx/ffmpeg/$archive.sig" "$archive.sig"
-            gpg --batch --verify "$archive.sig" "$archive"
+            archive="$tool.zip"
+            fetch "$base/$archive.sha256" "$archive.sha256"
+            fetch "$base/$archive" "$archive"
+            expected=$(awk 'NR==1 {print $1}' "$archive.sha256")
+            [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]]
+            printf '%s  %s\n' "$expected" "$archive" | shasum -a 256 -c -
             unzip -t "$archive"
-            # Extract only the expected executable, not arbitrary archive paths.
-            unzip -p "$archive" "$tool" > "$work/$tool"
+            # Extract only the expected executable, even if stored in a subdirectory.
+            python3 - "$archive" "$tool" <<'PYTHON'
+          import sys, zipfile, shutil
+          from pathlib import PurePosixPath
+          archive, tool = sys.argv[1:]
+          with zipfile.ZipFile(archive) as z:
+              matches = [i for i in z.infolist() if not i.is_dir() and PurePosixPath(i.filename).name == tool and not i.filename.startswith('__MACOSX/')]
+              if len(matches) != 1:
+                  raise RuntimeError(f'Expected exactly one {tool}: {matches}')
+              with z.open(matches[0]) as src, open(tool, 'wb') as dst:
+                  shutil.copyfileobj(src, dst)
+          PYTHON
             chmod 755 "$work/$tool"
             file "$work/$tool"
             lipo "$work/$tool" -verify_arch x86_64
