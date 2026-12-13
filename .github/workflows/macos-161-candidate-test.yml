@@ -1,0 +1,220 @@
+name: SKI CineTools - macOS 1.6.1 candidate test
+'on':
+  workflow_dispatch:
+    inputs:
+      package:
+        description: macOS candidate ZIP in tests/packages
+        required: true
+        default: SKI-CineTools-VideoDownloader-v1.6.1-macOS.zip
+        type: string
+permissions:
+  contents: read
+jobs:
+  macos-smoke:
+    name: macOS (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - runner: macos-15
+          arch: Apple Silicon
+          machine: arm64
+        - runner: macos-15-intel
+          arch: Intel
+          machine: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      PACKAGE: ${{ inputs.package }}
+      EXPECTED_ARCH: ${{ matrix.machine }}
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+    - name: Extract the candidate ZIP and check syntax
+      shell: bash
+      run: |
+        set -euo pipefail
+        sw_vers
+        uname -m
+        test "$(uname -m)" = "$EXPECTED_ARCH"
+        [[ "$PACKAGE" =~ ^SKI-CineTools-VideoDownloader-v[0-9]+\.[0-9]+\.[0-9]+-macOS(-Beta)?\.zip$ ]]
+        archive="$GITHUB_WORKSPACE/tests/packages/$PACKAGE"
+        shasum -a 256 "$archive"
+        unzip -t "$archive"
+        mkdir -p "$RUNNER_TEMP/ski-macos-test"
+        unzip -q "$archive" -d "$RUNNER_TEMP/ski-macos-test"
+        cd "$RUNNER_TEMP/ski-macos-test"
+        bash -n Install.command
+        python3 -m py_compile ski-video-downloader.py subtitle_tools.py native_dialogs.py
+    - name: Run the unmodified installer and check launcher startup
+      working-directory: ${{ runner.temp }}/ski-macos-test
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import os, signal, subprocess, time
+        from pathlib import Path
+        launcher = Path.home() / 'Applications/SKI Video Downloader.command'
+        assert not launcher.exists(), 'Unexpected pre-existing launcher on clean runner'
+        proc = subprocess.Popen(['bash', 'Install.command'], stdin=subprocess.PIPE, start_new_session=True)
+        try:
+            proc.stdin.write(b'y\n')
+            proc.stdin.close()
+            deadline = time.monotonic() + 900
+            while not (launcher.is_file() and os.access(launcher, os.X_OK)):
+                if proc.poll() is not None:
+                    raise RuntimeError(f'Installer exited before creating launcher: {proc.returncode}')
+                if time.monotonic() > deadline:
+                    raise TimeoutError('Installer did not create launcher within 15 minutes')
+                time.sleep(2)
+            # The actual installer starts the GUI and waits for it to close.
+            # A healthy launch stays alive; a separate step checks Tk widgets.
+            try:
+                code = proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                print('Installer created the launcher; application process is still running.')
+            else:
+                raise RuntimeError(f'Application exited unexpectedly after install: {code}')
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+        PY
+      timeout-minutes: 20
+    - name: Check installed dependencies and files
+      shell: bash
+      run: |
+        set -euo pipefail
+        app="$HOME/Library/Application Support/SKI CineTools/VideoDownloader"
+        venv="$app/venv"
+        if [[ "$EXPECTED_ARCH" == x86_64 ]]; then venv="$app/venv-intel"; fi
+        py="$venv/bin/python"
+        export PATH="$app/bin:$venv/bin:$PATH"
+        if [[ "$EXPECTED_ARCH" == x86_64 ]]; then export SSL_CERT_FILE="$("$py" -m certifi)"; fi
+        echo "$app/bin" >> "$GITHUB_PATH"
+        echo "$venv/bin" >> "$GITHUB_PATH"
+        if [[ "$EXPECTED_ARCH" == x86_64 ]]; then echo "SSL_CERT_FILE=$SSL_CERT_FILE" >> "$GITHUB_ENV"; fi
+        test -x "$py"
+        test -x "$HOME/Applications/SKI Video Downloader.command"
+        bash -n "$HOME/Applications/SKI Video Downloader.command"
+        for file in ski-video-downloader.py subtitle_tools.py native_dialogs.py ski.png; do
+          cmp "$app/$file" "$RUNNER_TEMP/ski-macos-test/$file"
+        done
+        "$py" -m pip check
+        "$py" -m yt_dlp --version
+        "$py" -m yt_dlp --list-impersonate-targets
+        "$venv/bin/deno" --version
+        if [[ "$EXPECTED_ARCH" == x86_64 ]]; then
+          test "$(command -v ffmpeg)" = "$app/bin/ffmpeg"
+          test "$(command -v ffprobe)" = "$app/bin/ffprobe"
+        fi
+        ffmpeg -version
+        ffprobe -version
+        "$py" - <<'PY'
+        import tkinter, curl_cffi, importlib.metadata as md, sys, platform, os
+        assert platform.machine() == os.environ["EXPECTED_ARCH"]
+        if platform.machine() == "x86_64":
+            assert sys.base_prefix.startswith("/Library/Frameworks/Python.framework/Versions/3.14"), sys.base_prefix
+            assert sys.version_info[:3] >= (3, 14, 11), sys.version
+        for package in ('pip', 'yt-dlp', 'yt-dlp-ejs', 'deno', 'curl-cffi', 'certifi'):
+            print(package, md.version(package))
+        print('Tk:', tkinter.TkVersion)
+        PY
+    - name: Test SRT conversion and local video download
+      timeout-minutes: 5
+      shell: bash
+      run: |
+        set -euo pipefail
+        app="$HOME/Library/Application Support/SKI CineTools/VideoDownloader"
+        venv="$app/venv"
+        if [[ "$EXPECTED_ARCH" == x86_64 ]]; then venv="$app/venv-intel"; fi
+        export PATH="$app/bin:$venv/bin:$PATH"
+        cd "$app"
+        "$venv/bin/python" - <<'PY'
+        import functools, http.server, importlib.util, pathlib, subprocess, tempfile, threading
+        import subtitle_tools as s
+        fixture = '1\n00:00:01,000 --> 00:00:02,000\nΕλληνικοί υπότιτλοι\n'
+        assert s.decode(fixture.encode('cp1253')) == fixture
+        assert '00:00:02,500 --> 00:00:03,500' in s.shift_srt(fixture, 1.5)
+        assert '00:00:00,000 --> 00:00:00,500' in s.shift_srt(fixture, -1.5)
+        spec = importlib.util.spec_from_file_location('ski_downloader', 'ski-video-downloader.py')
+        app = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(app)
+        with tempfile.TemporaryDirectory() as temp:
+            base = pathlib.Path(temp)
+            source = base / 'source'; source.mkdir()
+            out = base / 'out'; out.mkdir()
+            subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=320x240:r=25', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100', '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(source/'test.mp4')], check=True)
+            handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(source))
+            with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+                thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+                try:
+                    url = f'http://127.0.0.1:{server.server_port}/test.mp4'
+                    for quality, ext in [('Βέλτιστη (MP4)', 'mp4'), ('MP3', 'mp3')]:
+                        args = app.download_args(url, str(out), quality, 'en-orig', 'Και οι δύο', 'Χωρίς υπότιτλους', f'test-{ext}')
+                        subprocess.run(args, check=True, timeout=120)
+                        files = list(out.glob(f'*.{ext}'))
+                        assert files and all(f.stat().st_size > 0 for f in files), f'No {ext} output'
+                        subprocess.run(['ffprobe', '-v', 'error', str(files[0])], check=True)
+                finally:
+                    server.shutdown(); thread.join(timeout=5)
+        print('SRT processing and loopback MP4/MP3 checks passed.')
+        PY
+    - name: Verify the two Tk windows
+      timeout-minutes: 3
+      shell: bash
+      run: |
+        set -euo pipefail
+        app="$HOME/Library/Application Support/SKI CineTools/VideoDownloader"
+        venv="$app/venv"
+        if [[ "$EXPECTED_ARCH" == x86_64 ]]; then venv="$app/venv-intel"; fi
+        export PATH="$app/bin:$venv/bin:$PATH"
+        cd "$app"
+        "$venv/bin/python" - <<'PY'
+        import importlib.util, tkinter as tk, tempfile
+        from tkinter import ttk
+        from pathlib import Path
+        import subtitle_tools
+        spec = importlib.util.spec_from_file_location('ski_downloader', 'ski-video-downloader.py')
+        app = importlib.util.module_from_spec(spec); spec.loader.exec_module(app)
+        def descendants(widget):
+            for child in widget.winfo_children():
+                yield child
+                yield from descendants(child)
+        def check(root, *args, **kwargs):
+            def fail_callback(exc, val, tb):
+                raise val.with_traceback(tb)
+            root.report_callback_exception = fail_callback
+            try:
+                root.update()
+                assert root.tk.call('tk', 'windowingsystem') == 'aqua'
+                assert 'SKI CineTools' in root.title()
+                with tempfile.TemporaryDirectory() as temp:
+                    subtitle_tools.show(root, lambda: temp, initial_title='Test')
+                    root.update()
+                    windows = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+                    assert any('Αναζήτηση υποτίτλων' in w.title() for w in windows)
+                    tree = next(w for window in windows for w in descendants(window) if isinstance(w, ttk.Treeview))
+                    assert len(tree.get_children()) == 5
+                    assert tree.selection() == (tree.get_children()[0],)
+                    for window in windows:
+                        window.destroy()
+                print('Main and subtitle windows created on Tk/Aqua; first subtitle source selected.')
+            finally:
+                root.destroy()
+        # Run the real main() and replace only its blocking event loop for this smoke test.
+        tk.Tk.mainloop = check
+        app.main()
+        PY
+    - name: Diagnostics on failure
+      if: ${{ failure() && !cancelled() }}
+      shell: bash
+      run: |
+        sw_vers
+        uname -m
+        ls -la "$HOME/Library/Application Support/SKI CineTools/VideoDownloader" || true
