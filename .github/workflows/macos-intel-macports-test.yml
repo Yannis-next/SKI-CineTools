@@ -1,0 +1,275 @@
+name: SKI CineTools - Intel MacPorts test
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: macOS ZIP filename in docs/downloads
+        required: true
+        default: SKI-CineTools-VideoDownloader-v1.6.0-macOS-Beta.zip
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  intel-macports:
+    name: macOS Intel (MacPorts)
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      PACKAGE: ${{ inputs.package }}
+      EXPECTED_ARCH: x86_64
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Extract the published ZIP and check syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+          [[ "$PACKAGE" =~ ^SKI-CineTools-VideoDownloader-v[0-9]+\.[0-9]+\.[0-9]+-macOS(-Beta)?\.zip$ ]]
+          archive="$GITHUB_WORKSPACE/docs/downloads/$PACKAGE"
+          shasum -a 256 "$archive"
+          unzip -t "$archive"
+          mkdir -p "$RUNNER_TEMP/ski-macos-test"
+          unzip -q "$archive" -d "$RUNNER_TEMP/ski-macos-test"
+          cd "$RUNNER_TEMP/ski-macos-test"
+          bash -n Install.command
+          python3 -m py_compile ski-video-downloader.py subtitle_tools.py native_dialogs.py
+
+      - name: Install MacPorts for macOS 15
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 15
+          if [[ ! -x /opt/local/bin/port ]]; then
+            pkg="$RUNNER_TEMP/MacPorts-2.12.7-15-Sequoia.pkg"
+            curl --fail --location --retry 3 --connect-timeout 20 --max-time 180 \
+              https://distfiles.macports.org/MacPorts/MacPorts-2.12.7-15-Sequoia.pkg -o "$pkg"
+            pkgutil --check-signature "$pkg"
+            sudo -n installer -verbose -pkg "$pkg" -target /
+          fi
+          /opt/local/bin/port version
+          echo /opt/local/sbin >> "$GITHUB_PATH"
+          echo /opt/local/bin >> "$GITHUB_PATH"
+
+      - name: Synchronize MacPorts package index
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n /opt/local/bin/port -N -v sync
+          /opt/local/bin/port info python313 py313-tkinter py313-virtualenv ffmpeg
+
+      - name: Prepare experimental Intel installer (temporary copy only)
+        working-directory: ${{ runner.temp }}/ski-macos-test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp Install.command Install.original.command
+          cat > Install.intel-test.command <<'INSTALLER'
+          #!/bin/bash
+          set -euo pipefail
+          cd "$(dirname "$0")"
+          export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
+          if [[ "$(uname -m)" != x86_64 ]]; then
+           echo 'This experimental installer is for Intel Macs only.'
+           exit 1
+          fi
+          if [[ ! -x /opt/local/bin/port ]]; then
+           echo 'Install MacPorts from https://www.macports.org/install.php first.'
+           exit 1
+          fi
+          read -r -p 'Εγκατάσταση Python, Tk και FFmpeg μέσω MacPorts; [y/N] ' answer
+          [[ "$answer" =~ ^[yY]$ ]] || exit 0
+          # Binary-only trial: fail explicitly instead of compiling large dependencies.
+          for pkg in python313 py313-virtualenv; do
+           echo "=== MacPorts: $pkg ==="
+           sudo /opt/local/bin/port -N -v -b install "$pkg"
+          done
+          echo '=== MacPorts: native Tk ==='
+          sudo /opt/local/bin/port -N -v -b install py313-tkinter +quartz
+          echo '=== MacPorts: FFmpeg ==='
+          sudo /opt/local/bin/port -N -v -b install ffmpeg
+          app="$HOME/Library/Application Support/SKI CineTools/VideoDownloader"
+          mkdir -p "$app" "$HOME/Applications"
+          /opt/local/bin/python3.13 -m virtualenv --no-download "$app/venv"
+          "$app/venv/bin/python" -m pip install --upgrade 'yt-dlp[default,deno,curl-cffi]'
+          cp ski-video-downloader.py subtitle_tools.py native_dialogs.py ski.png "$app/"
+          cat > "$HOME/Applications/SKI Video Downloader.command" <<'LAUNCH'
+          #!/bin/bash
+          export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
+          app="$HOME/Library/Application Support/SKI CineTools/VideoDownloader"
+          exec "$app/venv/bin/python" "$app/ski-video-downloader.py"
+          LAUNCH
+          chmod +x "$HOME/Applications/SKI Video Downloader.command"
+          "$HOME/Applications/SKI Video Downloader.command"
+          INSTALLER
+          bash -n Install.intel-test.command
+          diff -u Install.original.command Install.intel-test.command || test "$?" -eq 1
+
+      - name: Run experimental MacPorts installer and check launcher startup
+        timeout-minutes: 20
+        working-directory: ${{ runner.temp }}/ski-macos-test
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, signal, subprocess, time
+          from pathlib import Path
+          launcher = Path.home() / 'Applications/SKI Video Downloader.command'
+          assert not launcher.exists(), 'Unexpected pre-existing launcher on clean runner'
+          proc = subprocess.Popen(['bash', 'Install.intel-test.command'], stdin=subprocess.PIPE, start_new_session=True)
+          try:
+              proc.stdin.write(b'y\n')
+              proc.stdin.close()
+              deadline = time.monotonic() + 1050
+              while not (launcher.is_file() and os.access(launcher, os.X_OK)):
+                  if proc.poll() is not None:
+                      raise RuntimeError(f'Installer exited before creating launcher: {proc.returncode}')
+                  if time.monotonic() > deadline:
+                      raise TimeoutError('Installer did not create launcher within 17.5 minutes')
+                  time.sleep(2)
+              # The actual installer starts the GUI and waits for it to close.
+              # A healthy launch stays alive; a separate step checks Tk widgets.
+              try:
+                  code = proc.wait(timeout=15)
+              except subprocess.TimeoutExpired:
+                  print('Installer created the launcher; application process is still running.')
+              else:
+                  raise RuntimeError(f'Application exited unexpectedly after install: {code}')
+          finally:
+              if proc.poll() is None:
+                  os.killpg(proc.pid, signal.SIGTERM)
+                  try:
+                      proc.wait(timeout=10)
+                  except subprocess.TimeoutExpired:
+                      os.killpg(proc.pid, signal.SIGKILL)
+                      proc.wait()
+          PY
+
+      - name: Check installed dependencies and files
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$HOME/Library/Application Support/SKI CineTools/VideoDownloader"
+          py="$app/venv/bin/python"
+          test -x "$py"
+          test -x "$HOME/Applications/SKI Video Downloader.command"
+          bash -n "$HOME/Applications/SKI Video Downloader.command"
+          for file in ski-video-downloader.py subtitle_tools.py native_dialogs.py ski.png; do
+            cmp "$app/$file" "$RUNNER_TEMP/ski-macos-test/$file"
+          done
+          "$py" -m pip check
+          "$py" -m yt_dlp --version
+          "$py" -m yt_dlp --list-impersonate-targets
+          "$app/venv/bin/deno" --version
+          test "$(command -v ffmpeg)" = /opt/local/bin/ffmpeg
+          test "$(command -v ffprobe)" = /opt/local/bin/ffprobe
+          ffmpeg -version
+          ffprobe -version
+          "$py" - <<'PY'
+          import tkinter, curl_cffi, importlib.metadata as md, sys, platform
+          assert platform.machine() == "x86_64"
+          assert sys.base_prefix.startswith("/opt/local/"), sys.base_prefix
+          for package in ('pip', 'yt-dlp', 'yt-dlp-ejs', 'deno', 'curl-cffi'):
+              print(package, md.version(package))
+          print('Tk:', tkinter.TkVersion)
+          PY
+
+      - name: Test SRT conversion and local video download
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$HOME/Library/Application Support/SKI CineTools/VideoDownloader"
+          cd "$app"
+          "$app/venv/bin/python" - <<'PY'
+          import functools, http.server, importlib.util, pathlib, subprocess, tempfile, threading
+          import subtitle_tools as s
+          fixture = '1\n00:00:01,000 --> 00:00:02,000\nΕλληνικοί υπότιτλοι\n'
+          assert s.decode(fixture.encode('cp1253')) == fixture
+          assert '00:00:02,500 --> 00:00:03,500' in s.shift_srt(fixture, 1.5)
+          assert '00:00:00,000 --> 00:00:00,500' in s.shift_srt(fixture, -1.5)
+          spec = importlib.util.spec_from_file_location('ski_downloader', 'ski-video-downloader.py')
+          app = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(app)
+          with tempfile.TemporaryDirectory() as temp:
+              base = pathlib.Path(temp)
+              source = base / 'source'; source.mkdir()
+              out = base / 'out'; out.mkdir()
+              subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=320x240:r=25', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100', '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(source/'test.mp4')], check=True)
+              handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(source))
+              with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+                  thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+                  try:
+                      url = f'http://127.0.0.1:{server.server_port}/test.mp4'
+                      for quality, ext in [('Βέλτιστη (MP4)', 'mp4'), ('MP3', 'mp3')]:
+                          args = app.download_args(url, str(out), quality, 'en-orig', 'Και οι δύο', 'Χωρίς υπότιτλους', f'test-{ext}')
+                          subprocess.run(args, check=True, timeout=120)
+                          files = list(out.glob(f'*.{ext}'))
+                          assert files and all(f.stat().st_size > 0 for f in files), f'No {ext} output'
+                          subprocess.run(['ffprobe', '-v', 'error', str(files[0])], check=True)
+                  finally:
+                      server.shutdown(); thread.join(timeout=5)
+          print('SRT processing and loopback MP4/MP3 checks passed.')
+          PY
+
+      - name: Verify the two Tk windows
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$HOME/Library/Application Support/SKI CineTools/VideoDownloader"
+          cd "$app"
+          "$app/venv/bin/python" - <<'PY'
+          import importlib.util, tkinter as tk, tempfile
+          from tkinter import ttk
+          from pathlib import Path
+          import subtitle_tools
+          spec = importlib.util.spec_from_file_location('ski_downloader', 'ski-video-downloader.py')
+          app = importlib.util.module_from_spec(spec); spec.loader.exec_module(app)
+          def descendants(widget):
+              for child in widget.winfo_children():
+                  yield child
+                  yield from descendants(child)
+          def check(root, *args, **kwargs):
+              def fail_callback(exc, val, tb):
+                  raise val.with_traceback(tb)
+              root.report_callback_exception = fail_callback
+              try:
+                  root.update()
+                  assert root.tk.call('tk', 'windowingsystem') == 'aqua'
+                  assert 'SKI CineTools' in root.title()
+                  with tempfile.TemporaryDirectory() as temp:
+                      subtitle_tools.show(root, lambda: temp, initial_title='Test')
+                      root.update()
+                      windows = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+                      assert any('Αναζήτηση υποτίτλων' in w.title() for w in windows)
+                      tree = next(w for window in windows for w in descendants(window) if isinstance(w, ttk.Treeview))
+                      assert len(tree.get_children()) == 5
+                      assert tree.selection() == (tree.get_children()[0],)
+                      for window in windows:
+                          window.destroy()
+                  print('Main and subtitle windows created on Tk/Aqua; first subtitle source selected.')
+              finally:
+                  root.destroy()
+          # Run the real main() and replace only its blocking event loop for this smoke test.
+          tk.Tk.mainloop = check
+          app.main()
+          PY
+
+      - name: MacPorts diagnostics on failure
+        if: ${{ failure() && !cancelled() }}
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          if [[ -x /opt/local/bin/port ]]; then
+            /opt/local/bin/port installed || true
+            sudo -n find /opt/local/var/macports/logs -name main.log -print 2>/dev/null | head -30 || true
+          fi
