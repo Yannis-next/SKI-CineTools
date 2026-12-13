@@ -4,7 +4,7 @@
 
 [🌐 Ιστοσελίδα • Νέες εκδόσεις • Οδηγίες](https://yannis-next.github.io/SKI-CineTools/)
 
-## 📥 Video Downloader v1.6.0
+## 📥 Video Downloader v1.6.1
 
 Εφαρμογή λήψης βίντεο, ήχου και υποτίτλων από υποστηριζόμενες διαδικτυακές πλατφόρμες.
 
@@ -42,7 +42,7 @@
 
 ### 🪟 Windows 10/11
 
-[Λήψη για Windows](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.0-Windows.zip)
+[Λήψη για Windows](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.1-Windows.zip)
 
 Αποσυμπιέστε το ZIP και εκτελέστε το `SKIVideoDownloader.cmd`. Ο εγκαταστάτης ελέγχει τα απαραίτητα εργαλεία και ζητά έγκριση για την εγκατάσταση όσων λείπουν. Απαιτείται σύνδεση στο διαδίκτυο. Αν χρειάζεται, ο εγκαταστάτης επιχειρεί αυτόματα την αποκατάσταση ή εγκατάσταση του διαχειριστή εγκατάστασης των Windows, με την έγκρισή σας. Μόνο αν αποτύχει, εγκαταστήστε ή ενημερώστε το [App Installer από το Microsoft Store](https://apps.microsoft.com/detail/9nblggh4nns1) και εκτελέστε ξανά τον εγκαταστάτη.
 
@@ -50,21 +50,23 @@
 
 ### 🐧 Linux Mint / Ubuntu / Debian
 
-[Λήψη για Linux](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.0-Linux.zip)
+[Λήψη για Linux](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.1-Linux.zip)
 
 Αποσυμπιέστε το ZIP, ανοίξτε τερματικό στον φάκελο και εκτελέστε `bash install.sh`.
 
 Αναζητήστε «SKI CineTools» στο μενού εφαρμογών.
 
-### 🍏 macOS – Beta
+### 🍏 macOS
 
-[Λήψη για macOS](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.0-macOS-Beta.zip)
+[Λήψη για macOS](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.1-macOS.zip)
 
-Απαιτείται Homebrew. Αποσυμπιέστε το ZIP και εκτελέστε `bash Install.command`.
+Σε Mac με Apple Silicon απαιτείται [Homebrew](https://brew.sh/) (Terminal χωρίς Rosetta). Σε Mac με Intel δεν απαιτείται Homebrew ή MacPorts. Απαιτείται σύνδεση στο διαδίκτυο. Αποσυμπιέστε το ZIP, ανοίξτε Terminal στον φάκελο και εκτελέστε `bash Install.command`.
+
+Ο εγκαταστάτης αναγνωρίζει αυτόματα την αρχιτεκτονική. Σε Apple Silicon χρησιμοποιεί Homebrew (Python 3.13, Tk, FFmpeg). Σε Intel χρησιμοποιεί επίσημη Python 3.14.11 ή νεότερη 3.14, εφόσον υπάρχει, και FFmpeg/FFprobe 9.1 από τον Martin Riedl με έλεγχο SHA-256. Αν απαιτείται εγκατάσταση Python, θα ζητηθεί κωδικός διαχειριστή. Τα FFmpeg/FFprobe εγκαθίστανται στον φάκελο της εφαρμογής. Χρησιμοποιείται ανεξάρτητο περιβάλλον Python (venv).
 
 Εκκινήστε το `SKI Video Downloader.command` από τον προσωπικό φάκελο Applications (`~/Applications`).
 
-Η έκδοση για macOS βρίσκεται σε δοκιμαστικό στάδιο (Beta). Παρατηρήσεις και αναφορές προβλημάτων από χρήστες Mac είναι ευπρόσδεκτες.
+Παρατηρήσεις και αναφορές προβλημάτων από χρήστες macOS είναι ευπρόσδεκτες.
 
 ## 🔄 Αναβαθμίσεις
 
@@ -83,7 +85,7 @@
 - `~/.local/share/ski-video-downloader` (φάκελος εφαρμογής).
 - `~/.local/share/applications/ski-video-downloader.desktop` (συντόμευση στο μενού εφαρμογών).
 
-### 🍏 macOS – Beta
+### 🍏 macOS
 
 Κλείστε την εφαρμογή. Στο Finder πατήστε Command+Shift+G (Μετάβαση στον φάκελο) και μεταβείτε στους αντίστοιχους φακέλους για να μετακινήσετε στον Κάδο μόνο τα εξής στοιχεία:
 
