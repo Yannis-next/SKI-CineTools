@@ -102,7 +102,7 @@ jobs:
             unzip -p "$archive" "$tool" > "$work/$tool"
             chmod 755 "$work/$tool"
             file "$work/$tool"
-            lipo -verify_arch x86_64 "$work/$tool"
+            lipo "$work/$tool" -verify_arch x86_64
             "$work/$tool" -version
           done
 
