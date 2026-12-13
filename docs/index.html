@@ -154,5 +154,100 @@ footer p { font-size:13px; }
     <p>Η χρήση της εφαρμογής προϋποθέτει τον σεβασμό των πνευματικών δικαιωμάτων. Η εφαρμογή δεν παρακάμπτει μηχανισμούς ψηφιακής προστασίας περιεχομένου (DRM). Τα εργαλεία τρίτων διέπονται από τις αντίστοιχες άδειες χρήσης τους.</p>
 </footer>
 </main>
+
+    <!-- Banner Κύπρου -->
+<div id="cyprus-banner"
+     style="
+       position: absolute;
+       top: 10px;
+       right: 14px;
+	   left: auto;
+	   transform: none;
+       z-index: 99999;
+       background: #fff8e1;
+       border: 1px solid #ccc;
+       padding: 4px 7px;
+       font-family: Arial, sans-serif;
+       font-size: 18px;
+       color: #333;
+       border-radius: 5px;
+       box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+       white-space: nowrap;
+     ">
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+  const today = new Date();
+  const currentYear = today.getFullYear();
+
+  let years = currentYear - 1974;
+
+  const anniversaryThisYear = new Date(
+    currentYear,
+    6,
+    20
+  );
+
+  if (today < anniversaryThisYear) {
+    years--;
+  }
+
+  const isGreek =
+    navigator.language &&
+    navigator.language.toLowerCase().startsWith('el');
+
+  const cyprusLink = isGreek
+    ? 'https://www.gov.cy/mfa/documents/toyrkiki-stratiotiki-eisvoli-kai-katochi/'
+    : 'https://www.gov.cy/mfa/en/documents/turkish-military-invasion-and-occupation/';
+
+  const flagTitle = isGreek
+    ? 'Κυπριακή Δημοκρατία - Δεν ξεχνώ'
+    : 'Republic of Cyprus - We do not forget';
+
+  const textTitle = isGreek
+    ? 'Τουρκική στρατιωτική εισβολή και κατοχή'
+    : 'Turkish military invasion and occupation';
+
+  const yearsText = isGreek
+    ? years + ' χρόνια...'
+    : years + ' years...';
+
+  const banner = document.getElementById('cyprus-banner');
+
+  const link = document.createElement('a');
+  link.href = cyprusLink;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.style.cssText =
+    'text-decoration:none;color:#0078a8;display:flex;align-items:center;';
+
+  const flag = document.createElement('img');
+  flag.src =
+    'https://upload.wikimedia.org/wikipedia/commons/d/d4/Flag_of_Cyprus.svg';
+  flag.alt = flagTitle;
+  flag.title = flagTitle;
+
+  flag.style.cssText = `
+    height: 24px;
+    width: auto;
+    margin-right: 6px;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    background: white;
+  `;
+
+  const text = document.createElement('span');
+  text.textContent = yearsText;
+  text.title = textTitle;
+
+  link.appendChild(flag);
+  link.appendChild(text);
+  banner.appendChild(link);
+
+});
+</script>
+    
 </body>
 </html>
