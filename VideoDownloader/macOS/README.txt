@@ -1,4 +1,4 @@
-SKI CineTools – Video Downloader v1.6.2 – macOS
+SKI CineTools – Video Downloader v1.6.3 – macOS
 ====================================================
 
 macOS: Εγκατάσταση και εκκίνηση

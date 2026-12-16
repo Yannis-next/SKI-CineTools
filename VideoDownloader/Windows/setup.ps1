@@ -95,7 +95,7 @@ try {
  New-Item -Path $key -Force | Out-Null
  $ps=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
  $uninstall='"'+$ps+'" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+(Join-Path $app 'uninstall.ps1')+'"'
- $values=@{DisplayName='SKI CineTools - Video Downloader';DisplayVersion='1.6.2';Publisher='SKI CineTools';InstallLocation=$app;DisplayIcon=$icon+',0';UninstallString=$uninstall;URLInfoAbout='https://yannis-next.github.io/SKI-CineTools/'}
+ $values=@{DisplayName='SKI CineTools - Video Downloader';DisplayVersion='1.6.3';Publisher='SKI CineTools';InstallLocation=$app;DisplayIcon=$icon+',0';UninstallString=$uninstall;URLInfoAbout='https://yannis-next.github.io/SKI-CineTools/'}
  foreach ($name in $values.Keys) {New-ItemProperty -LiteralPath $key -Name $name -Value $values[$name] -PropertyType String -Force | Out-Null}
  foreach ($name in @('NoModify','NoRepair')) {New-ItemProperty -LiteralPath $key -Name $name -Value 1 -PropertyType DWord -Force | Out-Null}
  Write-Host 'Installation complete. Shortcuts created on Desktop and Start menu.' -ForegroundColor Green

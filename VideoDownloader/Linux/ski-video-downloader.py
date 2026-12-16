@@ -14,7 +14,7 @@ WIN=os.name=='nt'
 BASE=Path(__file__).resolve().parent
 CONFIG=Path.home()/'.ski-cinetools-video.json'
 TOOLS='yt-dlp[default,deno,curl-cffi]'
-APP_VERSION='1.6.2'
+APP_VERSION='1.6.3'
 APP_URL='https://yannis-next.github.io/SKI-CineTools/'
 YTDLP_RELEASE_URL='https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest'
 UPDATE_CACHE=Path.home()/'.ski-cinetools-update-check.json'
@@ -190,6 +190,77 @@ def update_tools():
         return 1
 
 
+def install_windows_window_icons(root):
+    """Apply native icons to mapped Windows windows (Tk 8.6 fallback)."""
+    if not WIN or not (BASE/'ski.ico').is_file():
+        return
+    try:
+        import ctypes as C
+        from ctypes import wintypes as W
+        u=C.WinDLL('user32',use_last_error=True)
+        u.GetAncestor.argtypes=[W.HWND,W.UINT]
+        u.GetAncestor.restype=W.HWND
+        u.LoadImageW.argtypes=[W.HINSTANCE,W.LPCWSTR,W.UINT,C.c_int,C.c_int,W.UINT]
+        u.LoadImageW.restype=W.HANDLE
+        u.GetSystemMetrics.argtypes=[C.c_int]
+        u.GetSystemMetrics.restype=C.c_int
+        u.SendMessageW.argtypes=[W.HWND,W.UINT,W.WPARAM,W.LPARAM]
+        u.SendMessageW.restype=C.c_ssize_t
+    except (AttributeError,OSError):
+        return
+    icon_path=str(BASE/'ski.ico')
+    # Keep one native HICON per size for the process lifetime. Reuse it for
+    # every window; do not destroy icons while Windows may still draw them.
+    handles={}
+
+    def apply(window,attempt=1):
+        try:
+            if not window.winfo_exists():
+                return
+            if not window.winfo_ismapped():
+                if attempt<5:
+                    window.after(500,lambda: apply(window,attempt+1))
+                return
+            try:
+                window.iconbitmap(icon_path)
+            except tk.TclError:
+                pass
+            child=window.winfo_id()
+            hwnd=u.GetAncestor(child,2) or child  # GA_ROOT, Tk's wrapper HWND
+            for kind,mx,my in ((0,49,50),(1,11,12)):
+                size=(u.GetSystemMetrics(mx),u.GetSystemMetrics(my))
+                if size not in handles:
+                    handle=u.LoadImageW(None,icon_path,1,*size,0x10)
+                    if handle:
+                        handles[size]=handle
+                handle=handles.get(size)
+                if handle:
+                    u.SendMessageW(hwnd,0x80,kind,handle)  # WM_SETICON
+        except (tk.TclError,OSError,ValueError,TypeError):
+            # Icon failure must never prevent using the application.
+            pass
+
+    def on_map(event):
+        window=event.widget
+        if not isinstance(window,tk.Toplevel):
+            return
+        if not window.title().startswith('SKI CineTools'):
+            return  # Ignore tooltips and unrelated dialogs.
+        if getattr(window,'_ski_native_icon_pending',False):
+            return
+        window._ski_native_icon_pending=True
+        def apply_mapped():
+            try:
+                window._ski_native_icon_pending=False
+                apply(window)
+            except tk.TclError:
+                pass
+        window.after(300,apply_mapped)
+
+    root.bind_all('<Map>',on_map,add='+')
+    root.after(300,lambda: apply(root))
+
+
 def main():
     if WIN:
         # Shortcuts can be launched before Explorer sees updated winget PATH.
@@ -208,6 +279,7 @@ def main():
     if WIN and (BASE/'ski.ico').is_file():
         try: root.iconbitmap(default=str(BASE/'ski.ico'))
         except tk.TclError: pass
+        install_windows_window_icons(root)
     f=ttk.Frame(root,padding=15); f.pack(fill='both',expand=True); f.columnconfigure(1,weight=1); f.rowconfigure(10,weight=1)
     default=Path.home()/'Downloads'
     if not WIN:

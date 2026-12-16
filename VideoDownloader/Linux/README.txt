@@ -1,4 +1,4 @@
-SKI CineTools – Video Downloader v1.6.2
+SKI CineTools – Video Downloader v1.6.3
 =======================================
 
 Linux Mint / Ubuntu / Debian – Εγκατάσταση και εκκίνηση

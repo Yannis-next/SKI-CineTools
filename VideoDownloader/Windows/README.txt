@@ -1,4 +1,4 @@
-SKI CineTools – Video Downloader v1.6.2
+SKI CineTools – Video Downloader v1.6.3
 =======================================
 
 Windows 10/11 – Εγκατάσταση και εκκίνηση
@@ -54,3 +54,5 @@ Windows 10/11 – Εγκατάσταση και εκκίνηση
 Ιστοσελίδα: https://yannis-next.github.io/SKI-CineTools/
 Αναφορές προβλημάτων: https://github.com/Yannis-next/SKI-CineTools/issues
 SKI CineTools – Από φοιτητές, για φοιτητές.
+
+Έκδοση 1.6.3: Διόρθωση εικονιδίου στο κύριο παράθυρο, στη γραμμή εργασιών και στο παράθυρο υποτίτλων των Windows.
