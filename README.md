@@ -4,7 +4,9 @@
 
 [🌐 Ιστοσελίδα • Νέες εκδόσεις • Οδηγίες](https://yannis-next.github.io/SKI-CineTools/)
 
-## 📥 Video Downloader v1.6.2
+## 📥 Video Downloader v1.6.3
+
+**Νέο στην 1.6.3:** Διόρθωση εμφάνισης του εικονιδίου της εφαρμογής στα παράθυρα και στη γραμμή εργασιών των Windows.
 
 Εφαρμογή λήψης βίντεο, ήχου και υποτίτλων από υποστηριζόμενες διαδικτυακές πλατφόρμες.
 
@@ -43,7 +45,7 @@
 
 ### 🪟 Windows 10/11
 
-[Λήψη για Windows](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.2-Windows.zip)
+[Λήψη για Windows](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.3-Windows.zip)
 
 Αποσυμπιέστε το ZIP και εκτελέστε το `SKIVideoDownloader.cmd`. Ο εγκαταστάτης ελέγχει τα απαραίτητα εργαλεία και ζητά έγκριση για την εγκατάσταση όσων λείπουν. Απαιτείται σύνδεση στο διαδίκτυο. Αν χρειάζεται, ο εγκαταστάτης επιχειρεί αυτόματα την αποκατάσταση ή εγκατάσταση του διαχειριστή εγκατάστασης των Windows, με την έγκρισή σας. Μόνο αν αποτύχει, εγκαταστήστε ή ενημερώστε το [App Installer από το Microsoft Store](https://apps.microsoft.com/detail/9nblggh4nns1) και εκτελέστε ξανά τον εγκαταστάτη.
 
@@ -51,7 +53,7 @@
 
 ### 🐧 Linux Mint / Ubuntu / Debian
 
-[Λήψη για Linux](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.2-Linux.zip)
+[Λήψη για Linux](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.3-Linux.zip)
 
 Αποσυμπιέστε το ZIP, ανοίξτε τερματικό στον φάκελο και εκτελέστε `bash install.sh`.
 
@@ -59,7 +61,7 @@
 
 ### 🍏 macOS
 
-[Λήψη για macOS](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.2-macOS.zip)
+[Λήψη για macOS](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.3-macOS.zip)
 
 Σε Mac με Apple Silicon απαιτείται [Homebrew](https://brew.sh/) (Terminal χωρίς Rosetta). Σε Mac με Intel δεν απαιτείται Homebrew ή MacPorts. Απαιτείται σύνδεση στο διαδίκτυο. Αποσυμπιέστε το ZIP, ανοίξτε Terminal στον φάκελο και εκτελέστε `bash Install.command`.
 
