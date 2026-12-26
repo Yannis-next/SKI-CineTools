@@ -4,7 +4,7 @@
 
 [🌐 Ιστοσελίδα • Νέες εκδόσεις • Οδηγίες](https://yannis-next.github.io/SKI-CineTools/)
 
-## 📥 Video Downloader v1.6.3
+## 📥 Video Downloader v1.6.4
 
 Εφαρμογή λήψης βίντεο, ήχου και υποτίτλων από υποστηριζόμενες διαδικτυακές πλατφόρμες.
 
@@ -18,6 +18,7 @@
 - Αποθήκευση βίντεο σε MP4 και ήχου σε MP3.
 - Επιλογή ονόματος αρχείου και αυτόματος περιορισμός μεγάλων ονομάτων.
 - Έλεγχος και ενημέρωση πρώτα του pip και στη συνέχεια των yt-dlp, Deno, curl-cffi και yt-dlp-ejs, με συνοπτική αναφορά εκδόσεων και δυνατότητα προβολής των πλήρων μηνυμάτων.
+- Αυτόματη αποκατάσταση του pip, αν λείπει ή δεν λειτουργεί, κατά την ενημέρωση εργαλείων.
 - Αυτόματος έλεγχος νέων εκδόσεων του yt-dlp και του SKI CineTools, με διακριτικές ειδοποιήσεις.
 - Απομνημόνευση φακέλου αποθήκευσης.
 - Επεξηγήσεις στα βασικά κουμπιά και πεδία.
@@ -43,7 +44,7 @@
 
 ### 🪟 Windows 10/11
 
-[Λήψη για Windows](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.3-Windows.zip)
+[Λήψη για Windows](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.4-Windows.zip)
 
 Αποσυμπιέστε το ZIP και εκτελέστε με διπλό κλικ το `SKIVideoDownloader.cmd`. Απαιτείται σύνδεση στο διαδίκτυο. Ο εγκαταστάτης ζητά έγκριση για όσα εργαλεία λείπουν. Αν αποτύχει η αυτόματη αποκατάσταση του WinGet, εγκαταστήστε ή ενημερώστε το [App Installer από το Microsoft Store](https://apps.microsoft.com/detail/9nblggh4nns1) και δοκιμάστε ξανά.
 
@@ -53,7 +54,7 @@
 
 ### 🐧 Linux Mint / Ubuntu / Debian
 
-[Λήψη για Linux](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.3-Linux.zip)
+[Λήψη για Linux](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.4-Linux.zip)
 
 Αποσυμπιέστε το ZIP, ανοίξτε τερματικό στον φάκελο και εκτελέστε `bash install.sh`.
 
@@ -61,7 +62,7 @@
 
 ### 🍏 macOS
 
-[Λήψη για macOS](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.3-macOS.zip)
+[Λήψη για macOS](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.4-macOS.zip)
 
 Σε Mac με Apple Silicon απαιτείται [Homebrew](https://brew.sh/) (Terminal χωρίς Rosetta). Σε Mac με Intel δεν απαιτείται Homebrew ή MacPorts. Απαιτείται σύνδεση στο διαδίκτυο. Αποσυμπιέστε το ZIP, ανοίξτε Terminal στον φάκελο και εκτελέστε `bash Install.command`.
 

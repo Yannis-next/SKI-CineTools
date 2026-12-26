@@ -14,7 +14,7 @@ WIN=os.name=='nt'
 BASE=Path(__file__).resolve().parent
 CONFIG=Path.home()/'.ski-cinetools-video.json'
 TOOLS='yt-dlp[default,deno,curl-cffi]'
-APP_VERSION='1.6.3'
+APP_VERSION='1.6.4'
 APP_URL='https://yannis-next.github.io/SKI-CineTools/'
 YTDLP_RELEASE_URL='https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest'
 UPDATE_CACHE=Path.home()/'.ski-cinetools-update-check.json'
@@ -142,10 +142,10 @@ def update_tools():
         print(message,flush=True)
     before=versions()
     warnings=False
-    def install(package):
+    def run_command(args):
         nonlocal warnings
         opts={'creationflags':subprocess.CREATE_NO_WINDOW} if WIN else {}
-        cmd=[CLI_PYTHON,'-m','pip','--disable-pip-version-check','install','--upgrade',package]
+        cmd=[CLI_PYTHON,*args]
         emit('SKI_UPDATE_DETAIL:'+subprocess.list2cmdline(cmd))
         with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
                               encoding='utf-8',errors='replace',**opts) as proc:
@@ -153,6 +153,8 @@ def update_tools():
                 if 'WARNING:' in line: warnings=True
                 emit('SKI_UPDATE_DETAIL:'+line.rstrip('\r\n'))
             return proc.wait()
+    def install(package):
+        return run_command(['-m','pip','--disable-pip-version-check','install','--upgrade',package])
     def report(names):
         after=versions()
         for name in names:
@@ -164,6 +166,22 @@ def update_tools():
         return after
     try:
         emit('1/2 — Έλεγχος και ενημέρωση pip…')
+        # Never bootstrap or upgrade packages in the system Python.
+        if sys.prefix == sys.base_prefix:
+            emit('! Δεν βρέθηκε το ιδιωτικό περιβάλλον Python της εφαρμογής. Εκτελέστε ξανά τον εγκαταστάτη.')
+            return 1
+        probe=['-m','pip','--version']
+        if run_command(probe):
+            emit('! Το pip λείπει ή δεν λειτουργεί. Αυτόματη αποκατάσταση…')
+            code=run_command(['-m','ensurepip','--upgrade'])
+            if code:
+                emit(f'! Η αποκατάσταση pip απέτυχε ({code}). Εκτελέστε ξανά τον εγκαταστάτη. Δεν ενημερώθηκαν τα υπόλοιπα εργαλεία.')
+                return code
+            code=run_command(probe)
+            if code:
+                emit(f'! Το pip δεν λειτουργεί μετά την αποκατάσταση ({code}). Εκτελέστε ξανά τον εγκαταστάτη.')
+                return code
+            emit('✓ Το pip αποκαταστάθηκε.')
         code=install('pip')
         if code:
             emit(f'! Η ενημέρωση pip απέτυχε ({code}). Δεν ξεκίνησε η ενημέρωση των υπόλοιπων εργαλείων.')
@@ -402,7 +420,7 @@ def main():
                 else: os.killpg(p.pid,signal.SIGTERM)
             except OSError: pass
     buttons=[]
-    for name,kind,hint in [('Ανάλυση URL','inspect','Εμφανίζει τίτλο, διάρκεια, διαθέσιμες ποιότητες και υπότιτλους χωρίς λήψη.'),('Λήψη','download','Ξεκινά λήψη σύμφωνα με τις επιλογές σου.'),('Ενημέρωση εργαλείων','update','Ενημερώνει πρώτα το pip και έπειτα yt-dlp, Deno και curl-cffi. Παρέχει συνοπτική και αναλυτική αναφορά.')]:
+    for name,kind,hint in [('Ανάλυση URL','inspect','Εμφανίζει τίτλο, διάρκεια, διαθέσιμες ποιότητες και υπότιτλους χωρίς λήψη.'),('Λήψη','download','Ξεκινά λήψη σύμφωνα με τις επιλογές σου.'),('Ενημέρωση εργαλείων','update','Ελέγχει και αποκαθιστά το pip αν χρειάζεται, έπειτα ενημερώνει yt-dlp, Deno και curl-cffi. Παρέχει συνοπτική και αναλυτική αναφορά.')]:
         b=help_button(controls,name,lambda k=kind:action(k),hint); b.pack(side='left',padx=3); buttons.append(b)
     stop_btn=help_button(controls,'Ακύρωση',stop,'Διακόπτει την εργασία που εκτελείται.',state='disabled'); stop_btn.pack(side='left',padx=3)
     help_button(controls,'Άνοιγμα φακέλου',open_folder,'Ανοίγει τον φάκελο αποθήκευσης στον διαχειριστή αρχείων.').pack(side='left',padx=3)
