@@ -5,16 +5,17 @@ import native_dialogs as filedialog
 import os, sys, re, json, shutil, signal, subprocess, threading, queue, tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urljoin
 from urllib.request import Request, urlopen
 from urllib.error import URLError
 from html.parser import HTMLParser
-import ssl, time, webbrowser
+from html import unescape as html_unescape
+import ssl, time, webbrowser, ipaddress
 WIN=os.name=='nt'
 BASE=Path(__file__).resolve().parent
 CONFIG=Path.home()/'.ski-cinetools-video.json'
 TOOLS='yt-dlp[default,deno,curl-cffi]'
-APP_VERSION='1.6.4'
+APP_VERSION='1.6.5'
 APP_URL='https://yannis-next.github.io/SKI-CineTools/'
 YTDLP_RELEASE_URL='https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest'
 UPDATE_CACHE=Path.home()/'.ski-cinetools-update-check.json'
@@ -128,6 +129,330 @@ def download_args(u, folder, quality, langs, source, mode, filename=''):
         if mode=='Μόνο SRT': a+=['--skip-download']
         if mode=='SRT και ενσωμάτωση': a+=['--embed-subs']
     return YTDLP+a+['--',u]
+
+# Fallback is deliberately limited to extraction failures on public webpages.
+# It must not retry a transfer/post-processing failure or work around access controls.
+MEDIA_EXTENSIONS={'.m3u8','.mpd','.mp4','.webm','.mov','.m4v','.m4a','.mp3'}
+EXTRACTION_FAILURE=re.compile(r'unable to extract|unsupported url|no video (?:could be )?found|could not find (?:a |any )?video|unable to find (?:a |any )?video|no embeds? found',re.I)
+ACCESS_FAILURE=re.compile(r'\bdrm\b|\b(?:401|403|407|429|451)\b|sign[ -]?in|log[ -]?in|login|password|paywall|subscription|members.only|not available in your|geo.restrict|geo.block|age.restrict|private video|permission denied|certificate verify|captcha|rate.limit|access denied|forbidden|unauthorized|authentication|timed? out|connection (?:refused|reset)|network is unreachable',re.I)
+TRANSFER_STARTED=re.compile(r'^\[(?:download|Merger|ExtractAudio|VideoRemuxer|VideoConvertor|EmbedSubtitle|SubtitlesConvertor|Fixup\w*)\]|^\[info\].*(?:Writing|Downloading|already (?:been )?downloaded)|^SKI_FINAL_FILE:',re.I)
+AD_URL=re.compile(r'(?:^|[./_?&=\-])(?:ads?|advertising|advertisement|preroll|midroll|postroll|vast|vpaid|doubleclick|googlesyndication|googleadservices|adserver|adservice|adnxs)(?:$|[./_?&=\-])',re.I)
+PLAYER_URL=re.compile(r'(?:^|[/._\-])(?:embed|player|video|videoplayer)(?:$|[/._?\-])',re.I)
+GENERIC_OPTIONS=['--ies','generic,default']
+
+
+def media_url(value,base=''):
+    """Resolve public HTTP(S) links without treating arbitrary code as a URL."""
+    if not isinstance(value,str): return None
+    value=value.strip()
+    if not value or len(value)>8192 or any(c.isspace() or ord(c)<32 or c in '\"\'<>`{}\\' for c in value): return None
+    try:
+        u=urlsplit(urljoin(base,value)); host=u.hostname
+        if u.scheme not in ('http','https') or not host or u.username or u.password: return None
+        if AD_URL.search(host+u.path+'?'+u.query): return None
+        # Ignore obvious local addresses advertised in untrusted markup.
+        if host=='localhost' or host.endswith(('.localhost','.local')): return None
+        try:
+            if not ipaddress.ip_address(host).is_global: return None
+        except ValueError: pass
+        return u._replace(fragment='').geturl()
+    except (ValueError,TypeError): return None
+
+
+def is_direct_media(url):
+    try: return Path(urlsplit(url).path.lower()).suffix in MEDIA_EXTENSIONS
+    except ValueError: return False
+
+
+# Player configurations frequently put streams in inline JavaScript/JSON rather
+# than in a <video> element. Read literals only; never execute site scripts.
+SCRIPT_URL=re.compile(r"""(?:https?:)?//[^\s"'`<>\\]+""",re.I)
+SCRIPT_MEDIA_KEY=re.compile(r"""(?ix)(?<![\w$-])["']?(?:file|src|source|url|hls(?:_?url)?|dash(?:_?url)?|stream(?:_?url)?|video_?(?:url|src|source|file)|content_?url|manifest(?:_?url)?|playlist(?:_?url)?)["']?\s*[:=]\s*(["'`])([^\r\n"'`<>]+)\1""")
+AD_KEY=re.compile(r"""(?i)(?:\b(?:ad(?:s|tag|url|source|video|file|_\w+)?|preroll|midroll|postroll|vast|vpaid|advert\w*)["']?\s*[:=]\s*["'`]?)$""")
+# Kwik player publishes its primary content URL in data-kwik_source.
+KWIK_SOURCE_ATTRS={'data-kwik_source','data-kwik-source'}
+MEDIA_CONFIG_ATTRS={'data-hls','data-dash','data-m3u8','data-mpd','data-stream','data-stream-url','data-video-url','data-video-source','data-video-src','data-file','data-source','data-player-config','data-config','data-src','data-url','data-video'}
+
+
+def decode_player_literals(value):
+    value=html_unescape(value).replace(r'\/', '/')
+    # Decode only printable ASCII escapes commonly used in serialised URLs.
+    def decode(match):
+        n=int(match.group(1) or match.group(2),16)
+        return chr(n) if 32<=n<127 else match.group(0)
+    return re.sub(r'\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})',decode,value)
+
+
+def script_media_urls(raw,base,allow_unlabelled=False):
+    """Return direct literal media URLs, not code, API guesses or arbitrary links."""
+    if not isinstance(raw,str) or len(raw)>6*1024*1024: return []
+    raw=decode_player_literals(raw)
+    result=[]
+    def add(value):
+        url=media_url(value,base)
+        # Do not mistake independent audio tracks for the video player source.
+        try: ext=Path(urlsplit(url or '').path.lower()).suffix
+        except ValueError: return
+        if url and ext in {'.m3u8','.mpd','.mp4','.webm','.mov','.m4v'} and url not in result: result.append(url)
+    # Explicit file/src/streamUrl properties work on normal article pages, too.
+    for match in SCRIPT_MEDIA_KEY.finditer(raw):
+        add(match.group(2))
+    # Only for a known player page (or an explicit player-config attribute),
+    # also recognise quoted absolute or protocol-relative media literals.
+    if allow_unlabelled:
+        for match in SCRIPT_URL.finditer(raw):
+            value=match.group(0).rstrip(';,)]}')
+            if AD_KEY.search(raw[max(0,match.start()-120):match.start()]): continue
+            add(value)
+    return result
+
+
+class MediaPageParser(HTMLParser):
+    """Video metadata, player frames, media elements and literal player config."""
+    def __init__(self,base,embedded=False):
+        super().__init__(convert_charrefs=True)
+        self.base=base; self.embedded=embedded; self.candidates=[]
+        self.json_parts=None; self.script_parts=None; self.video_depth=0
+        self.player_page=bool(PLAYER_URL.search(urlsplit(base).path))
+
+    def add(self,value,priority):
+        url=media_url(value,self.base)
+        if not url or url==media_url(self.base): return
+        self.candidates.append((priority,url))
+
+    def snippet(self,value):
+        # Some sites expose copyable iframe HTML as escaped text or input values.
+        if self.embedded or not isinstance(value,str) or len(value)>100000: return
+        if not re.search(r'<(?:iframe|video|source)\b',value,re.I): return
+        nested=MediaPageParser(self.base,embedded=True)
+        nested.feed(value); nested.close(); self.candidates.extend(nested.candidates)
+
+    def handle_starttag(self,tag,attrs):
+        a={k:(v or '') for k,v in attrs}
+        if tag=='meta':
+            key=(a.get('property') or a.get('name') or a.get('itemprop') or '').lower()
+            if key in ('og:video','og:video:url','og:video:secure_url','twitter:player','twitter:player:stream','embedurl') or key=='contenturl' and is_direct_media(a.get('content','')):
+                self.add(a.get('content'),0)
+        elif tag=='iframe':
+            raw=a.get('data-src') or a.get('src') or ''
+            if PLAYER_URL.search(raw) or 'allowfullscreen' in a or 'allow' in a and re.search(r'picture-in-picture|autoplay',a['allow'],re.I):
+                self.add(raw,1)
+        elif tag=='video':
+            self.video_depth+=1
+            self.add(a.get('src') or a.get('data-src'),2)
+        elif tag=='source' and (self.video_depth or a.get('type','').lower().startswith('video/')):
+            self.add(a.get('src') or a.get('data-src'),2)
+        elif tag=='script':
+            if a.get('type','').split(';',1)[0].strip().lower()=='application/ld+json':
+                self.json_parts=[]
+            elif not a.get('src'):
+                self.script_parts=[]
+        elif tag in ('input','button','textarea','div'):
+            for k in ('value','data-clipboard-text','data-embed','data-embed-code'):
+                if k in a: self.snippet(a[k])
+        for k in sorted(KWIK_SOURCE_ATTRS.intersection(a)):
+            # This is the player source itself, not the independent ad configuration.
+            raw=decode_player_literals(a[k]); url=media_url(raw,self.base)
+            if url and is_direct_media(url): self.add(url,2)
+        if tag in ('video','source','div','script','iframe'):
+            for k in sorted(MEDIA_CONFIG_ATTRS.intersection(a)):
+                raw=decode_player_literals(a[k])
+                if k in ('data-config','data-player-config','data-video'):
+                    for url in script_media_urls(raw,self.base,allow_unlabelled=True): self.add(url,3)
+                url=media_url(raw,self.base)
+                if url and is_direct_media(url): self.add(url,3)
+
+    def handle_endtag(self,tag):
+        if tag=='video': self.video_depth=max(0,self.video_depth-1)
+        if tag=='script' and self.json_parts is not None:
+            raw=''.join(self.json_parts); self.json_parts=None
+            try: self.video_json(json.loads(raw))
+            except (ValueError,TypeError,RecursionError): pass
+        if tag=='script' and self.script_parts is not None:
+            raw=''.join(self.script_parts); self.script_parts=None
+            for url in script_media_urls(raw,self.base,allow_unlabelled=self.player_page): self.add(url,3)
+
+    def handle_data(self,data):
+        if self.json_parts is not None: self.json_parts.append(data)
+        elif self.script_parts is not None: self.script_parts.append(data)
+        else: self.snippet(data)
+
+    def video_json(self,node):
+        if isinstance(node,list):
+            for item in node: self.video_json(item)
+        elif isinstance(node,dict):
+            types=node.get('@type',[])
+            if isinstance(types,str): types=[types]
+            if isinstance(types,list) and any(isinstance(t,str) and t.rsplit('/',1)[-1]=='VideoObject' for t in types):
+                self.add(node.get('embedUrl'),0); self.add(node.get('contentUrl'),0)
+            for value in node.values():
+                if isinstance(value,(list,dict)): self.video_json(value)
+
+
+def discover_media(html,page_url):
+    parser=MediaPageParser(page_url); parser.feed(html); parser.close()
+    # Prefer explicit metadata to generic iframes, then to <video>/<source>
+    # and finally literals found in player configuration.
+    # An embed and a direct stream for the same page are separate alternatives.
+    groups={False:{},True:{}}
+    for priority,url in parser.candidates:
+        group=groups[is_direct_media(url)]; group[url]=min(priority,group.get(url,priority))
+    result=[]
+    for direct,group in groups.items():
+        if not group: continue
+        best=min(group.values()); choices=[u for u,p in group.items() if p==best]
+        # Many pages publish identical http/https metadata. Prefer HTTPS.
+        keys={}
+        for u in choices:
+            parts=urlsplit(u); key=(parts.netloc,parts.path,parts.query)
+            if key not in keys or parts.scheme=='https': keys[key]=u
+        result.append((direct,list(keys.values())))
+    return result
+
+
+def fetch_media_page(url,referer=None):
+    headers={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36','Accept':'text/html,application/xhtml+xml'}
+    if referer: headers['Referer']=referer
+    request=Request(url,headers=headers)
+    def read(context):
+        with urlopen(request,timeout=10,context=context) as response:
+            if response.headers.get_content_type() not in ('text/html','application/xhtml+xml'):
+                return '',response.geturl()
+            data=response.read(6*1024*1024+1)
+            if len(data)>6*1024*1024: raise ValueError('HTML exceeds 6 MiB')
+            return data.decode(response.headers.get_content_charset() or 'utf-8',errors='replace'),response.geturl()
+    try: return read(ssl.create_default_context())
+    except URLError as error:
+        if not isinstance(error.reason,ssl.SSLCertVerificationError): raise
+        import certifi
+        return read(ssl.create_default_context(cafile=certifi.where()))
+
+
+class AttemptResult:
+    def __init__(self,code,lines):
+        self.code=code; self.lines=lines
+    @property
+    def retryable(self):
+        errors=[line for line in self.lines if line.lstrip().startswith('ERROR:')]
+        return bool(self.code and errors and any(EXTRACTION_FAILURE.search(line) for line in errors)
+                    and not any(ACCESS_FAILURE.search(line) for line in self.lines if line.lstrip().startswith(('ERROR:','WARNING:')))
+                    and not any(TRANSFER_STARTED.search(line) for line in self.lines))
+
+
+def emit_media(line): print(line,flush=True)
+
+
+def media_attempt(args):
+    opts={'creationflags':subprocess.CREATE_NO_WINDOW} if WIN else {}
+    with subprocess.Popen(YTDLP+args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                          encoding='utf-8',errors='replace',**opts) as proc:
+        # Keep relevant signals, not every progress line in memory.
+        lines=[]; started=False
+        for line in proc.stdout:
+            line=line.rstrip('\r\n'); emit_media(line)
+            if TRANSFER_STARTED.search(line) and not started: lines.append(line); started=True
+            if line.lstrip().startswith(('ERROR:','WARNING:')): lines.append(line)
+        return AttemptResult(proc.wait(),lines)
+
+
+class MediaAccessError(RuntimeError):
+    pass
+
+
+def generic_probe(url,referer=None):
+    opts={'creationflags':subprocess.CREATE_NO_WINDOW} if WIN else {}
+    command=YTDLP+['--ignore-config',*GENERIC_OPTIONS,'--simulate','--dump-single-json','--yes-playlist','--playlist-end','2','--socket-timeout','10']
+    if referer: command+=['--add-headers','Referer:'+referer]
+    command+=['--',url]
+    try:
+        result=subprocess.run(command,stdin=subprocess.DEVNULL,capture_output=True,encoding='utf-8',errors='replace',timeout=40,**opts)
+        if ACCESS_FAILURE.search(result.stderr):
+            for line in result.stderr.splitlines(): emit_media(line)
+            raise MediaAccessError('Η γενική ανάλυση συνάντησε περιορισμό πρόσβασης ή δικτύου.')
+        if result.returncode:
+            for line in result.stderr.splitlines(): emit_media(line)
+            return None
+        data=json.loads(result.stdout)
+        if not isinstance(data,dict): return None
+        # Never choose the first of several videos (which could be an ad).
+        if data.get('_type') in ('playlist','multi_video') or 'entries' in data:
+            entries=data.get('entries') or []
+            if len(entries)!=1 or not isinstance(entries[0],dict) or (data.get('playlist_count') or 0)>1:
+                emit_media('! Ο γενικός extractor βρήκε πολλά ή μη σαφή αποτελέσματα. Δεν επιλέγεται αυτόματα κάποιο βίντεο.')
+                return None
+            data=entries[0]
+        if data.get('has_drm'): raise MediaAccessError('Η πηγή προστατεύεται με DRM.')
+        if not (data.get('formats') or data.get('url')): return None
+        formats=data.get('formats') or []
+        if formats and all(isinstance(f,dict) and f.get('has_drm') for f in formats): raise MediaAccessError('Η πηγή προστατεύεται με DRM.')
+        title=str(data.get('title') or 'Άγνωστος τίτλος')[:300]
+        duration=data.get('duration_string') or data.get('duration') or 'άγνωστη'
+        return {'title':title,'duration':str(duration)[:60]}
+    except (OSError,ValueError,TypeError,subprocess.TimeoutExpired) as error:
+        emit_media('! Η γενική ανάλυση δεν ολοκληρώθηκε: '+str(error)); return None
+
+
+def confirm_generic(info):
+    # The parent asks the user; a decline or closed pipe is not a download.
+    emit_media('SKI_CONFIRM_GENERIC:'+json.dumps(info,ensure_ascii=False))
+    try: return sys.stdin.readline().strip()=='yes'
+    except (OSError,AttributeError): return False
+
+
+def run_media_fallback(kind,args,attempt=media_attempt,fetch=fetch_media_page,probe=generic_probe,confirm=confirm_generic,emit=emit_media):
+    """Preserve all original yt-dlp options, and make only bounded retries."""
+    if len(args)<2 or args[-2]!='--': return 2
+    original=args[-1]; options=args[:-2]
+    result=attempt(args)
+    if not result.retryable or is_direct_media(original) or not media_url(original): return result.code
+    emit('\n↻ Η αρχική ανάλυση απέτυχε. Αναζήτηση εναλλακτικού βίντεο…')
+    visited={media_url(original)}; pages=[(original,None)]; generic_targets=[(original,None)]; tried=0
+    # One page plus at most one discovered embed; never crawl a website.
+    while pages and tried<3:
+        page,page_referer=pages.pop(0)
+        if page!=original: emit('↻ Ανάγνωση κώδικα του ενσωματωμένου player…')
+        try: html,final_url=fetch(page,page_referer); groups=discover_media(html,final_url)
+        except (OSError,ValueError,LookupError,RecursionError) as error:
+            emit('! Δεν ήταν δυνατή η ανάγνωση της σελίδας: '+str(error))
+            if ACCESS_FAILURE.search(str(error)): return result.code
+            continue
+        for direct,choices in groups:
+            if len(choices)>1:
+                emit('! Βρέθηκαν περισσότερες από μία πιθανές πηγές. Επίλεξε το σωστό URL από την αναφορά:')
+                for candidate in choices[:10]: emit('  '+candidate)
+                # Do not silently substitute a second source when the intended video is unclear.
+                return result.code
+            choices=[u for u in choices if u not in visited]
+            if not choices: continue
+            candidate=choices[0]; visited.add(candidate); tried+=1
+            method='απευθείας ροή/αρχείο' if direct else 'ενσωματωμένο βίντεο'
+            emit(f'↻ Δοκιμή ({method}): {candidate}')
+            # Preserve the page referrer, without leaking query parameters cross-origin.
+            ref=urlsplit(final_url); target=urlsplit(candidate)
+            referer=ref._replace(fragment='',query=ref.query if ref.netloc==target.netloc else '').geturl()
+            result=attempt(options+['--playlist-items','1','--add-headers','Referer:'+referer,'--',candidate])
+            if not result.retryable:
+                if result.code==0: emit('✓ Χρησιμοποιήθηκε εναλλακτική πηγή.')
+                return result.code
+            if not direct and page==original:
+                pages.append((candidate,referer)); generic_targets.insert(0,(candidate,referer))
+            if tried>=3: break
+    for target,referer in generic_targets:
+        emit(f'↻ Δοκιμή γενικής ανάλυσης yt-dlp (generic extractor): {target}')
+        try: info=probe(target,referer)
+        except MediaAccessError as error:
+            emit('! '+str(error)); return result.code
+        if not info: continue
+        if kind=='download' and not confirm(info):
+            emit('Η εναλλακτική λήψη δεν εγκρίθηκε.'); return result.code
+        # Probe found one result; cap any re-extraction at one item.
+        ref_options=['--add-headers','Referer:'+referer] if referer else []
+        result=attempt(options+GENERIC_OPTIONS+['--playlist-items','1']+ref_options+['--',target])
+        if result.code==0: emit('✓ Χρησιμοποιήθηκε ο γενικός extractor.')
+        return result.code
+    emit('! Δεν εντοπίστηκε αξιοποιήσιμη ροή. Δοκίμασε απευθείας URL .m3u8, .mpd ή .mp4 αν το διαθέτεις.')
+    return result.code
+
 
 def update_tools():
     """Run in a separate process: the GUI can cancel the whole process tree."""
@@ -388,7 +713,9 @@ def main():
         nonlocal p,job,cancelled,pending_video,update_summary,details_visible
         if p is not None: return
         opts={'creationflags':subprocess.CREATE_NO_WINDOW} if WIN else {'start_new_session':True}
-        p=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf-8',errors='replace',env={**os.environ,'PYTHONIOENCODING':'utf-8','PATH':str(Path(sys.executable).parent)+os.pathsep+os.environ.get('PATH','')},**opts)
+        if kind in ('inspect','download'):
+            args=[CLI_PYTHON,'-u',str(BASE/'ski-video-downloader.py'),'--media-worker',kind,*args[len(YTDLP):]]
+        p=subprocess.Popen(args,stdin=subprocess.PIPE if kind in ('inspect','download') else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf-8',errors='replace',env={**os.environ,'PYTHONIOENCODING':'utf-8','PATH':str(Path(sys.executable).parent)+os.pathsep+os.environ.get('PATH','')},**opts)
         update_details.clear(); update_summary=''; details_visible=False; details_btn.grid_remove(); details_btn.config(text='Αναλυτική αναφορά')
         job=kind; cancelled=False; pending_video=''; progress.set(0); log.config(state='normal'); log.delete('1.0','end'); log.config(state='disabled'); status.set('Εκτέλεση…')
         for b in buttons: b.config(state='disabled')
@@ -420,7 +747,7 @@ def main():
                 else: os.killpg(p.pid,signal.SIGTERM)
             except OSError: pass
     buttons=[]
-    for name,kind,hint in [('Ανάλυση URL','inspect','Εμφανίζει τίτλο, διάρκεια, διαθέσιμες ποιότητες και υπότιτλους χωρίς λήψη.'),('Λήψη','download','Ξεκινά λήψη σύμφωνα με τις επιλογές σου.'),('Ενημέρωση εργαλείων','update','Ελέγχει και αποκαθιστά το pip αν χρειάζεται, έπειτα ενημερώνει yt-dlp, Deno και curl-cffi. Παρέχει συνοπτική και αναλυτική αναφορά.')]:
+    for name,kind,hint in [('Ανάλυση URL','inspect','Εμφανίζει τίτλο, διάρκεια, διαθέσιμες ποιότητες και υπότιτλους χωρίς λήψη. Σε σφάλμα εξαγωγής δοκιμάζει εναλλακτική πηγή.'),('Λήψη','download','Ξεκινά λήψη σύμφωνα με τις επιλογές σου. Σε σφάλμα εξαγωγής προσπαθεί να βρει εναλλακτική πηγή.'),('Ενημέρωση εργαλείων','update','Ελέγχει και αποκαθιστά το pip αν χρειάζεται, έπειτα ενημερώνει yt-dlp, Deno και curl-cffi. Παρέχει συνοπτική και αναλυτική αναφορά.')]:
         b=help_button(controls,name,lambda k=kind:action(k),hint); b.pack(side='left',padx=3); buttons.append(b)
     stop_btn=help_button(controls,'Ακύρωση',stop,'Διακόπτει την εργασία που εκτελείται.',state='disabled'); stop_btn.pack(side='left',padx=3)
     help_button(controls,'Άνοιγμα φακέλου',open_folder,'Ανοίγει τον φάκελο αποθήκευσης στον διαχειριστή αρχείων.').pack(side='left',padx=3)
@@ -443,6 +770,13 @@ def main():
             if kind=='available_updates':
                 show_update_notices(v); continue
             if kind=='line':
+                if v.startswith('SKI_CONFIRM_GENERIC:') and job in ('download','inspect'):
+                    try:
+                        candidate=json.loads(v.split(':',1)[1]); approved=not cancelled and messagebox.askyesno('Εναλλακτική λήψη',f"Ο γενικός extractor εντόπισε ένα πιθανό βίντεο.\n\nΤίτλος: {candidate['title']}\nΔιάρκεια: {candidate['duration']}\n\nΜπορεί να είναι άλλο βίντεο ή διαφήμιση. Να γίνει λήψη;",parent=root)
+                        if p and p.stdin: p.stdin.write('yes\n' if approved else 'no\n'); p.stdin.flush()
+                    except (OSError,ValueError,KeyError,tk.TclError): stop()
+                    continue
+                if v.startswith('↻'): status.set(v.strip())
                 if job=='update' and v.startswith('SKI_UPDATE_DETAIL:'):
                     update_details.append(v[len('SKI_UPDATE_DETAIL:'):]); continue
                 if job=='update' and v.startswith(('1/2','2/2')):
@@ -468,6 +802,9 @@ def main():
                     current=installed_ytdlp()
                     if noticed_ytdlp and version_key(current) is not None and not newer_version(noticed_ytdlp,current):
                         update_notices['yt-dlp'].pack_forget()
+                if p and p.stdin:
+                    try: p.stdin.close()
+                    except OSError: pass
                 p=None; job=None
                 for b in buttons: b.config(state='normal')
                 if notice_update_button is not None: notice_update_button.config(state='normal')
@@ -479,4 +816,6 @@ def main():
     root.protocol('WM_DELETE_WINDOW',close); root.after(100,poll); root.after(400,start_update_check); root.mainloop()
 if __name__=='__main__':
     if sys.argv[1:]==['--update-tools-worker']: sys.exit(update_tools())
+    if len(sys.argv)>3 and sys.argv[1]=='--media-worker' and sys.argv[2] in ('inspect','download'):
+        sys.exit(run_media_fallback(sys.argv[2],sys.argv[3:]))
     main()

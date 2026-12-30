@@ -4,7 +4,7 @@
 
 [🌐 Ιστοσελίδα • Νέες εκδόσεις • Οδηγίες](https://yannis-next.github.io/SKI-CineTools/)
 
-## 📥 Video Downloader v1.6.4
+## 📥 Video Downloader v1.6.5
 
 Εφαρμογή λήψης βίντεο, ήχου και υποτίτλων από υποστηριζόμενες διαδικτυακές πλατφόρμες.
 
@@ -15,6 +15,8 @@
 - Ελληνικό γραφικό περιβάλλον.
 - Αυτόματη εγκατάσταση προαπαιτούμενων.
 - Ανάλυση διεύθυνσης URL και επιλογή ποιότητας βίντεο.
+- Αυτόματη εναλλακτική ανάλυση και λήψη μετά από σφάλμα εξαγωγής: ενσωματωμένο βίντεο, απευθείας ροή HLS/DASH ή αρχείο MP4 από τα στοιχεία της σελίδας, και γενικός extractor του yt-dlp ως τελευταία λύση. Αν βρεθούν πολλές πιθανές πηγές εμφανίζονται στην αναφορά, ενώ η γενική λήψη απαιτεί επιβεβαίωση. Δεν παρακάμπτονται περιορισμοί πρόσβασης ή DRM.
+- Αναγνώριση διευθύνσεων ροής μέσα σε JavaScript/JSON του player (χωρίς εκτέλεση script) και σε παραμέτρους του Kwik player. Ο γενικός extractor δοκιμάζεται πρώτα στο embed και μετά στην αρχική σελίδα. Σε απευθείας ροές το αυτόματο όνομα μπορεί να είναι γενικό (π.χ. `playlist`)· μπορείτε να ορίσετε δικό σας όνομα.
 - Αποθήκευση βίντεο σε MP4 και ήχου σε MP3.
 - Επιλογή ονόματος αρχείου και αυτόματος περιορισμός μεγάλων ονομάτων.
 - Έλεγχος και ενημέρωση πρώτα του pip και στη συνέχεια των yt-dlp, Deno, curl-cffi και yt-dlp-ejs, με συνοπτική αναφορά εκδόσεων και δυνατότητα προβολής των πλήρων μηνυμάτων.
@@ -44,7 +46,7 @@
 
 ### 🪟 Windows 10/11
 
-[Λήψη για Windows](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.4-Windows.zip)
+[Λήψη για Windows](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.5-Windows.zip)
 
 Αποσυμπιέστε το ZIP και εκτελέστε με διπλό κλικ το `SKIVideoDownloader.cmd`. Απαιτείται σύνδεση στο διαδίκτυο. Ο εγκαταστάτης ζητά έγκριση για όσα εργαλεία λείπουν. Αν αποτύχει η αυτόματη αποκατάσταση του WinGet, εγκαταστήστε ή ενημερώστε το [App Installer από το Microsoft Store](https://apps.microsoft.com/detail/9nblggh4nns1) και δοκιμάστε ξανά.
 
@@ -54,7 +56,7 @@
 
 ### 🐧 Linux Mint / Ubuntu / Debian
 
-[Λήψη για Linux](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.4-Linux.zip)
+[Λήψη για Linux](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.5-Linux.zip)
 
 Αποσυμπιέστε το ZIP, ανοίξτε τερματικό στον φάκελο και εκτελέστε `bash install.sh`.
 
@@ -62,7 +64,7 @@
 
 ### 🍏 macOS
 
-[Λήψη για macOS](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.4-macOS.zip)
+[Λήψη για macOS](docs/downloads/SKI-CineTools-VideoDownloader-v1.6.5-macOS.zip)
 
 Σε Mac με Apple Silicon απαιτείται [Homebrew](https://brew.sh/) (Terminal χωρίς Rosetta). Σε Mac με Intel δεν απαιτείται Homebrew ή MacPorts. Απαιτείται σύνδεση στο διαδίκτυο. Αποσυμπιέστε το ZIP, ανοίξτε Terminal στον φάκελο και εκτελέστε `bash Install.command`.
 
